@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>ישראל LIVE</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    :root {
+      --bg: #050507;
+      --surface: rgba(16, 16, 22, 0.92);
+      --border: rgba(255, 255, 255, 0.13);
+      --text: #f4f4f6;
+      --muted: #9ca3af;
+      --accent: #ef4444;
+      --ok: #22c55e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .chrome {
+      transition: opacity 0.3s ease;
+    }
+
+    body.idle .chrome {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0));
+      pointer-events: none;
+    }
+
+    .topbar > * { pointer-events: auto; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+      direction: ltr;
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .channels {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 62vw;
+      padding: 2px;
+    }
+
+    .channels::-webkit-scrollbar { display: none; }
+
+    .pill {
+      border: 1px solid var(--border);
+      background: rgba(20, 20, 28, 0.8);
+      backdrop-filter: blur(8px);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .pill:hover { background: rgba(42, 42, 54, 0.92); }
+    .pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: rgba(20, 20, 28, 0.8);
+      backdrop-filter: blur(8px);
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .icon-btn:hover { background: rgba(45, 45, 58, 0.95); }
+    .icon-btn.on { border-color: var(--ok); color: #86efac; }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 12px;
+      left: 16px;
+      right: 16px;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .bottom-bar > * { pointer-events: auto; }
+
+    .status-chip {
+      background: rgba(12, 12, 16, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(6px);
+      padding: 5px 11px;
+      border-radius: 999px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      max-width: 72vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    #spinner {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #spinner.show { display: flex; }
+
+    .ring {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(255, 255, 255, 0.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #spinnerText {
+      font-size: 13px;
+      color: var(--muted);
+      background: rgba(0, 0, 0, 0.7);
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+
+    #fallback {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(5, 5, 7, 0.9);
+      backdrop-filter: blur(8px);
+      z-index: 18;
+    }
+
+    #fallback.show { display: flex; }
+
+    .card {
+      width: min(490px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card h2 { font-size: 18px; }
+    .card p { font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #dc2626; }
+
+    #drawer {
+      position: fixed;
+      top: 58px;
+      left: 16px;
+      width: min(450px, calc(100vw - 32px));
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      z-index: 30;
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      backdrop-filter: blur(12px);
+      direction: rtl;
+    }
+
+    #drawer.show { display: flex; }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+    .field label { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; cursor: pointer; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+    }
+
+    .tab {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab.active {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.58);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 12px;
+      direction: ltr;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    textarea { height: 130px; resize: vertical; line-height: 1.4; }
+
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
+    .hint code {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1px 5px;
+      border-radius: 4px;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    .badge-ok { color: #86efac; }
+    .badge-err { color: #fca5a5; }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+    }
+
+    @media (max-width: 720px) {
+      .brand span { display: none; }
+      .topbar { padding: 10px; }
+      .pill { padding: 6px 11px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <video id="video" playsinline controls autoplay muted></video>
+  </div>
+
+  <div class="topbar chrome">
+    <div class="brand">
+      <div class="live-dot"></div>
+      <span>LIVE</span>
+    </div>
+
+    <div class="channels" id="channelBar"></div>
+
+    <div class="actions">
+      <button class="icon-btn" id="muteBtn" title="השתקה (M)">כבוי</button>
+      <button class="icon-btn" id="popoutBtn" title="נגן רשמי בחלון נפרד (P)">Popout ↗</button>
+      <button class="icon-btn" id="fsBtn" title="מסך מלא (F)">מסך מלא</button>
+      <button class="icon-btn" id="settingsBtn" title="פרוקסי, סנכרון ו-VLC">⚙</button>
+    </div>
+  </div>
+
+  <div id="spinner">
+    <div class="ring"></div>
+    <div id="spinnerText">מתחבר לשידור…</div>
+  </div>
+
+  <div id="fallback">
+    <div class="card">
+      <h2 id="fbTitle">השידור נחסם בדפדפן</h2>
+      <p id="fbMsg"></p>
+      <div class="btn-row">
+        <button class="btn primary" id="fbRetry">נסה שוב</button>
+        <button class="btn" id="fbProxy">הגדר Relay / פרוקסי</button>
+        <button class="btn" id="fbM3u">הורד ל-VLC (.m3u)</button>
+        <button class="btn" id="fbPopout">נגן רשמי ↗</button>
+        <a class="btn" href="https://dor2500.github.io/israel-tv-plus/" target="_blank" rel="noopener noreferrer">Israel TV+ ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar chrome">
+    <div class="status-chip" id="statusChip">מוכן</div>
+    <button class="icon-btn" id="syncQuickBtn" title="סנכרן כתובות .m3u8 עדכניות מ-GitHub">↻ רענן מקורות</button>
+  </div>
+
+  <aside id="drawer">
+    <div class="drawer-head">
+      <span>עקיפת חסימות, Relay וסנכרון</span>
+      <button class="icon-btn" id="closeDrawer">✕</button>
+    </div>
+
+    <div class="field">
+      <label>
+        <input type="checkbox" id="proxyToggle" />
+        העבר שידורים דרך Relay / פרוקסי (HTTPS או מקומי)
+      </label>
+      <input type="text" id="proxyInput" value="http://localhost:8080/proxy?url=" />
+      <div class="btn-row" style="justify-content:flex-start;">
+        <button class="btn" id="healthBtn">בדוק חיבור</button>
+        <button class="btn" id="syncBtn">סנכרן פלייליסטים</button>
+        <button class="btn" id="m3uBtn">הורד .m3u ל-VLC</button>
+      </div>
+      <span class="hint" id="healthStatus"></span>
+      <span class="hint" id="syncStatus"></span>
+      <span class="hint" id="protoHint"></span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="field">
+      <label id="customLabel">קישור .m3u8 מותאם אישית</label>
+      <input type="text" id="customInput" placeholder="https://example.com/playlist.m3u8" />
+      <div class="btn-row" style="justify-content:flex-start;">
+        <button class="btn primary" id="saveCustom">שמור וטען</button>
+        <button class="btn" id="clearCustom">נקה מותאם</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="field">
+      <div class="tabs">
+        <button class="tab active" data-tab="worker">Cloudflare Worker (HTTPS)</button>
+        <button class="tab" data-tab="node">Node.js (מקומי)</button>
+      </div>
+      <textarea id="relayCode" readonly></textarea>
+      <div class="btn-row" style="justify-content:flex-start;">
+        <button class="btn" id="copyRelay">העתק קוד</button>
+        <button class="btn" id="dlRelay">הורד קובץ</button>
+      </div>
+      <span class="hint" id="relayHint"></span>
+    </div>
+
+    <div class="hint">
+      חלופת דפדפן חיצונית פתוחה: <a href="https://dor2500.github.io/israel-tv-plus/" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">Israel TV+</a>
+    </div>
+  </aside>
+
+  <!-- Cloudflare Worker Relay (HTTPS, works everywhere including phones/Safari/HTTPS previews) -->
+  <script type="text/plain" id="workerTemplate">export default {
+  async fetch(request) {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Expose-Headers': '*'
+    };
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+    const reqUrl = new URL(request.url);
+    if (reqUrl.pathname === '/health') {
+      return new Response('ok', { status: 200, headers: cors });
+    }
+    const target = reqUrl.searchParams.get('url');
+    const ref = reqUrl.searchParams.get('ref') || '';
+    if (!target) {
+      return new Response('Use /?url=https://...&ref=https://...', { status: 400, headers: cors });
+    }
+    let parsed;
+    try {
+      parsed = new URL(target);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('bad proto');
+    } catch {
+      return new Response('Invalid URL', { status: 400, headers: cors });
+    }
+
+    const headers = new Headers({
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept': '*/*',
+      'Accept-Language': 'he-IL,he;q=0.9,en-US;q=0.8,en;q=0.7'
+    });
+    if (ref) {
+      headers.set('Referer', ref);
+      try { headers.set('Origin', new URL(ref).origin); } catch {}
+    }
+    const range = request.headers.get('Range');
+    if (range) headers.set('Range', range);
+
+    const up = await fetch(parsed.toString(), { headers, redirect: 'follow' });
+    const finalUrl = new URL(up.url || parsed.toString());
+    const ct = (up.headers.get('content-type') || '').toLowerCase();
+    const isPlaylist = up.ok && (ct.includes('mpegurl') || finalUrl.pathname.toLowerCase().endsWith('.m3u8'));
+
+    const outHeaders = new Headers(cors);
+    if (!isPlaylist) {
+      if (up.headers.get('content-type')) outHeaders.set('Content-Type', up.headers.get('content-type'));
+      if (up.headers.get('accept-ranges')) outHeaders.set('Accept-Ranges', up.headers.get('accept-ranges'));
+      return new Response(up.body, { status: up.status, headers: outHeaders });
+    }
+
+    const text = await up.text();
+    const wrap = (abs) => {
+      const base = `${reqUrl.origin}/?url=${encodeURIComponent(abs)}`;
+      return ref ? `${base}&ref=${encodeURIComponent(ref)}` : base;
+    };
+    const rewritten = text.split(/\r?\n/).map((line) => {
+      const t = line.trim();
+      if (!t) return line;
+      if (t.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/g, (_, u) => {
+          try { return `URI="${wrap(new URL(u, finalUrl).toString())}"`; } catch { return `URI="${u}"`; }
+        });
+      }
+      try { return wrap(new URL(t, finalUrl).toString()); } catch { return line; }
+    }).join('\n');
+
+    outHeaders.set('Content-Type', 'application/vnd.apple.mpegurl');
+    return new Response(rewritten, { status: up.status, headers: outHeaders });
+  }
+};</script>
+
+  <!-- Local Node.js CORS + Cookie-Jar Proxy (zero external packages) -->
+  <script type="text/plain" id="nodeTemplate">const http = require('http');
+const https = require('https');
+const { URL } = require('url');
+
+const PORT = 8080;
+const cookieJar = new Map();
+
+function saveCookies(host, setCookie) {
+  if (!setCookie) return;
+  const list = Array.isArray(setCookie) ? setCookie : [setCookie];
+  const existing = cookieJar.get(host) || {};
+  for (const raw of list) {
+    const pair = raw.split(';')[0];
+    const eq = pair.indexOf('=');
+    if (eq > 0) existing[pair.slice(0, eq).trim()] = pair.slice(eq + 1).trim();
+  }
+  cookieJar.set(host, existing);
+}
+
+function getCookies(host) {
+  const jar = cookieJar.get(host);
+  return jar ? Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') : '';
+}
+
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Expose-Headers', '*');
+}
+
+function makeProxyUrl(absUrl, ref) {
+  const base = `http://localhost:${PORT}/proxy?url=${encodeURIComponent(absUrl)}`;
+  return ref ? `${base}&ref=${encodeURIComponent(ref)}` : base;
+}
+
+function fetchTarget(targetUrl, ref, reqRange, res, redirects = 0) {
+  if (redirects > 5) {
+    cors(res);
+    res.writeHead(502);
+    return res.end('Too many redirects');
+  }
+  let parsed;
+  try {
+    parsed = new URL(targetUrl);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('proto');
+  } catch {
+    cors(res);
+    res.writeHead(400);
+    return res.end('Invalid URL');
+  }
+  const client = parsed.protocol === 'https:' ? https : http;
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Accept': '*/*',
+    'Accept-Language': 'he-IL,he;q=0.9,en-US;q=0.8,en;q=0.7',
+    'Accept-Encoding': 'identity',
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Dest': 'empty',
+    'Sec-Fetch-Site': 'cross-site'
+  };
+  if (ref) {
+    headers['Referer'] = ref;
+    try { headers['Origin'] = new URL(ref).origin; } catch {}
+  }
+  if (reqRange) headers['Range'] = reqRange;
+  const cookie = getCookies(parsed.hostname);
+  if (cookie) headers['Cookie'] = cookie;
+
+  const req = client.get(parsed, { headers }, (up) => {
+    console.log(`[${up.statusCode}] ${parsed.toString()}`);
+    saveCookies(parsed.hostname, up.headers['set-cookie']);
+
+    if ([301, 302, 303, 307, 308].includes(up.statusCode) && up.headers.location) {
+      const next = new URL(up.headers.location, parsed).toString();
+      up.resume();
+      return fetchTarget(next, ref, reqRange, res, redirects + 1);
+    }
+
+    const ct = (up.headers['content-type'] || '').toLowerCase();
+    const isPlaylist =
+      (up.statusCode || 200) < 400 &&
+      (ct.includes('mpegurl') || parsed.pathname.toLowerCase().endsWith('.m3u8'));
+
+    cors(res);
+    if (!isPlaylist) {
+      if (up.headers['content-type']) res.setHeader('Content-Type', up.headers['content-type']);
+      if (up.headers['content-length']) res.setHeader('Content-Length', up.headers['content-length']);
+      if (up.headers['accept-ranges']) res.setHeader('Accept-Ranges', up.headers['accept-ranges']);
+      res.writeHead(up.statusCode || 200);
+      return up.pipe(res);
+    }
+
+    let body = '';
+    up.setEncoding('utf8');
+    up.on('data', (chunk) => (body += chunk));
+    up.on('end', () => {
+      const rewritten = body.split(/\r?\n/).map((line) => {
+        const t = line.trim();
+        if (!t) return line;
+        if (t.startsWith('#')) {
+          return line.replace(/URI="([^"]+)"/g, (_, u) => {
+            try { return `URI="${makeProxyUrl(new URL(u, parsed).toString(), ref)}"`; } catch { return `URI="${u}"`; }
+          });
+        }
+        try { return makeProxyUrl(new URL(t, parsed).toString(), ref); } catch { return line; }
+      }).join('\n');
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+      res.writeHead(up.statusCode || 200);
+      res.end(rewritten);
+    });
+  });
+
+  req.setTimeout(15000, () => req.destroy(new Error('Upstream timeout')));
+  req.on('error', (err) => {
+    console.log(`[ERR] ${targetUrl} -> ${err.message}`);
+    if (!res.headersSent) {
+      cors(res);
+      res.writeHead(502);
+      res.end('Upstream error: ' + err.message);
+    }
+  });
+}
+
+http.createServer((req, res) => {
+  cors(res);
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
+  const u = new URL(req.url, `http://localhost:${PORT}`);
+  if (u.pathname === '/health') {
+    res.writeHead(200);
+    return res.end('ok');
+  }
+  if (u.pathname !== '/proxy') {
+    res.writeHead(404);
+    return res.end('Use /proxy?url=...');
+  }
+  const target = u.searchParams.get('url');
+  const ref = u.searchParams.get('ref') || '';
+  if (!target) {
+    res.writeHead(400);
+    return res.end('Missing url param');
+  }
+  fetchTarget(target, ref, req.headers.range, res);
+}).listen(PORT, () => console.log(`HLS Proxy running on http://localhost:${PORT}`));</script>
+
+  <script>
+    const CHANNELS = [
+      {
+        id: 'kan11',
+        name: 'כאן 11',
+        referer: 'https://www.kan.org.il/',
+        official: 'https://www.kan.org.il/live/',
+        match: /kan\s*11|kan11|כאן\s*11/i,
+        exclude: /kan\s*23|kan23|educational|חינוכית|makan|מכאן|33/i,
+        streams: [
+          'https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/kan11/live.livx/playlist.m3u8',
+          'https://kan11w.media.kan.org.il/hls/live/2105694/2105694/master.m3u8',
+          'https://kan11.media.kan.org.il/hls/live/2024514/2024514/source1_4k/chunklist.m3u8'
+        ]
+      },
+      {
+        id: 'keshet12',
+        name: 'קשת 12',
+        referer: 'https://www.mako.co.il/',
+        official: 'https://www.mako.co.il/mako-vod-live-tv/VOD-6540b8dcb64fd31006.htm',
+        match: /keshet\s*12|keshet_12|keshet12|קשת\s*12|\bn12\b/i,
+        exclude: /eretz|ארץ/i,
+        streams: [
+          'https://r.il.cdn-redge.media/livehls/oil/freetv/live/keshet_12/live.livx/playlist.m3u8',
+          'https://d1zqtf09wb8nt5.cloudfront.net/livehls/oil/freetv/live/keshet_12_hevc/live.livx/playlist.m3u8?fmp4&renditions&dvr=14400000'
+        ]
+      },
+      {
+        id: 'reshet13',
+        name: 'רשת 13',
+        referer: 'https://13tv.co.il/',
+        official: 'https://13tv.co.il/live/',
+        match: /reshet\s*13|reshet_13|reshet13|channel13\.il|רשת\s*13/i,
+        exclude: /comedy|קומדי|big\s*brother|האח/i,
+        streams: [
+          'https://r.il.cdn-redge.media/livehls/oil/freetv/live/reshet_13/live.livx/playlist.m3u8',
+          'https://d18b0e6mopany4.cloudfront.net/out/v1/2f2bc414a3db4698a8e94b89eaf2da2a/index.m3u8',
+          'https://d18b0e6mopany4.cloudfront.net/out/v1/08bc71cf0a0f4712b6b03c732b0e6d25/index.m3u8',
+          'https://reshet.g-mana.live/media/87f59c77-03f6-4bad-a648-897e095e7360/mainManifest.m3u8'
+        ]
+      },
+      {
+        id: 'ch14',
+        name: 'ערוץ 14',
+        referer: 'https://tv.c14.co.il/',
+        official: 'https://tv.c14.co.il/live,14251/ch14,935227',
+        match: /now\s*14|now14|channel\s*14|\bch14\b|ערוץ\s*14|עכשיו\s*14/i,
+        exclude: /ch4teen|fox|france|\bkw\b/i,
+        streams: [
+          'https://r.il.cdn-redge.media/livehls/oil/ch14/live/ch14/live.livx/playlist.m3u8',
+          'https://n-121-6.il.cdn-redge.media/livehls/oil/ch14/live/ch14/live.livx/playlist.m3u8',
+          'https://ch14-channel14-content.akamaized.net/hls/live/2104807/CH14_CHANNEL14/master.m3u8',
+          'https://dvr.ch20-cdnwiz.com/hls/live.m3u8'
+        ]
+      },
+      {
+        id: 'i24he',
+        name: 'i24NEWS עברית',
+        referer: 'https://video.i24news.tv/',
+        official: 'https://video.i24news.tv/r/hebrew/page/6a15e4c06b920109d9fa6a12',
+        match: /i24.*(?:hebrew|עברית)|i24newshebrew/i,
+        exclude: /english|french|arabic|\bfr\b|\ben\b|\bar\b/i,
+        streams: [
+          'https://i24newshebrew-cdn.encoders.immergo.tv/2/streamPlaylist.m3u8',
+          'https://i24newshebrew-cdn.encoders.immergo.tv/master.m3u8',
+          'https://bcovlive-a.akamaihd.net/d89ede8094c741b7924120b27764153c/eu-central-1/5377161796001/profile_0/chunklist.m3u8'
+        ]
+      }
+    ];
+
+    const REMOTE_PLAYLISTS = [
+      'https://iptv-org.github.io/iptv/countries/il.m3u',
+      'https://raw.githubusercontent.com/RokuIL/Live-From-Israel/master/playlist.m3u8'
+    ];
+
+    const STORE_KEY = 'il_news_live_settings_v4';
+    const DEFAULT_PROXY = 'http://localhost:8080/proxy?url=';
+
+    function loadSettings() {
+      try {
+        const p = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+        return {
+          lastChannel: p.lastChannel || 'kan11',
+          proxyEnabled: Boolean(p.proxyEnabled),
+          proxyPrefix: p.proxyPrefix || DEFAULT_PROXY,
+          custom: p.custom || {},
+          synced: p.synced || {},
+          syncedAt: p.syncedAt || 0
+        };
+      } catch {
+        return { lastChannel: 'kan11', proxyEnabled: false, proxyPrefix: DEFAULT_PROXY, custom: {}, synced: {}, syncedAt: 0 };
+      }
+    }
+
+    let settings = loadSettings();
+    function saveSettings() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch {}
+    }
+
+    const video = document.getElementById('video');
+    const channelBar = document.getElementById('channelBar');
+    const spinner = document.getElementById('spinner');
+    const spinnerText = document.getElementById('spinnerText');
+    const fallback = document.getElementById('fallback');
+    const fbTitle = document.getElementById('fbTitle');
+    const fbMsg = document.getElementById('fbMsg');
+    const statusChip = document.getElementById('statusChip');
+    const muteBtn = document.getElementById('muteBtn');
+    const popoutBtn = document.getElementById('popoutBtn');
+    const fsBtn = document.getElementById('fsBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const drawer = document.getElementById('drawer');
+    const closeDrawer = document.getElementById('closeDrawer');
+    const proxyToggle = document.getElementById('proxyToggle');
+    const proxyInput = document.getElementById('proxyInput');
+    const healthBtn = document.getElementById('healthBtn');
+    const healthStatus = document.getElementById('healthStatus');
+    const syncBtn = document.getElementById('syncBtn');
+    const syncQuickBtn = document.getElementById('syncQuickBtn');
+    const syncStatus = document.getElementById('syncStatus');
+    const protoHint = document.getElementById('protoHint');
+    const customLabel = document.getElementById('customLabel');
+    const customInput = document.getElementById('customInput');
+    const saveCustom = document.getElementById('saveCustom');
+    const clearCustom = document.getElementById('clearCustom');
+    const relayCode = document.getElementById('relayCode');
+    const relayHint = document.getElementById('relayHint');
+    const copyRelay = document.getElementById('copyRelay');
+    const dlRelay = document.getElementById('dlRelay');
+
+    const workerSrc = document.getElementById('workerTemplate').textContent.trim();
+    const nodeSrc = document.getElementById('nodeTemplate').textContent.trim();
+    let activeRelayTab = 'worker';
+
+    function renderRelayTab() {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === activeRelayTab));
+      if (activeRelayTab === 'worker') {
+        relayCode.value = workerSrc;
+        relayHint.innerHTML = 'פריסה חינמית ב-Cloudflare Workers (HTTPS): יוצרת כתובת כמו <code>https://il-relay.YOUR-NAME.workers.dev/?url=</code> שעובדת מכל דפדפן, טלפון או תצוגת Preview.';
+      } else {
+        relayCode.value = nodeSrc;
+        relayHint.innerHTML = 'שמור כ-<code>proxy.js</code> והרץ: <code>node proxy.js</code>. פתח את ה-HTML דרך <code>python3 -m http.server 5500</code> בכתובת <code>http://localhost:5500/</code>.';
+      }
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.onclick = () => {
+        activeRelayTab = btn.dataset.tab;
+        renderRelayTab();
+      };
+    });
+
+    if (location.protocol === 'https:') {
+      protoHint.innerHTML = 'הדף פתוח ב-HTTPS: הדפדפן חוסם גישה ל-<code>http://localhost:8080</code> (Mixed Content). השתמש ב-<b>Cloudflare Worker (HTTPS)</b> למעלה, או פתח את הקובץ דרך <code>http://localhost:5500</code>.';
+    } else if (location.protocol === 'file:') {
+      protoHint.innerHTML = 'פתחת מקובץ <code>file://</code>. להפעלה חלקה עדיף להריץ <code>python3 -m http.server 5500</code> ולגשת אל <code>http://localhost:5500/israel_news_live.html</code>.';
+    }
+
+    proxyToggle.checked = settings.proxyEnabled;
+    proxyInput.value = settings.proxyPrefix;
+    renderRelayTab();
+
+    let currentChannel = CHANNELS.find(c => c.id === settings.lastChannel) || CHANNELS[0];
+    let hls = null;
+    let activeSession = 0;
+    let attemptIndex = 0;
+    let mediaRecovered = false;
+    let lastError = '';
+    let activeQueue = [];
+    let idleTimer = null;
+
+    function resetIdle() {
+      document.body.classList.remove('idle');
+      clearTimeout(idleTimer);
+      if (!video.paused && !drawer.classList.contains('show') && !fallback.classList.contains('show')) {
+        idleTimer = setTimeout(() => document.body.classList.add('idle'), 3500);
+      }
+    }
+    ['mousemove', 'mousedown', 'touchstart', 'keydown'].forEach(ev =>
+      document.addEventListener(ev, resetIdle, { passive: true })
+    );
+    video.addEventListener('pause', () => document.body.classList.remove('idle'));
+    video.addEventListener('playing', resetIdle);
+
+    function renderBar() {
+      channelBar.innerHTML = '';
+      CHANNELS.forEach((ch, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'pill' + (ch.id === currentChannel.id ? ' active' : '');
+        btn.textContent = ch.name;
+        btn.title = `${ch.name} (${idx + 1})`;
+        btn.onclick = () => selectChannel(ch.id);
+        channelBar.appendChild(btn);
+      });
+      settingsBtn.classList.toggle('on', settings.proxyEnabled);
+    }
+
+    function updateMuteLabel() {
+      muteBtn.textContent = video.muted ? 'כבוי' : 'שמע';
+    }
+
+    function showSpinner(msg) {
+      spinnerText.textContent = msg;
+      spinner.classList.add('show');
+    }
+
+    function hideSpinner() {
+      spinner.classList.remove('show');
+    }
+
+    function showFallback(title, msg) {
+      hideSpinner();
+      fbTitle.textContent = title;
+      fbMsg.textContent = msg;
+      fallback.classList.add('show');
+      document.body.classList.remove('idle');
+    }
+
+    function destroyHls() {
+      if (hls) {
+        try { hls.destroy(); } catch {}
+        hls = null;
+      }
+      video.onerror = null;
+      video.onloadedmetadata = null;
+      video.removeAttribute('src');
+      try { video.load(); } catch {}
+    }
+
+    function normalizePrefix(raw) {
+      const s = (raw || DEFAULT_PROXY).trim();
+      if (!s) return DEFAULT_PROXY;
+      if (s.includes('?url=')) return s;
+      if (s.endsWith('?')) return s + 'url=';
+      return s.replace(/\/+$/, '') + '/?url=';
+    }
+
+    function wrapUrl(rawUrl, referer) {
+      if (!settings.proxyEnabled) return rawUrl;
+      const prefix = normalizePrefix(settings.proxyPrefix);
+      let wrapped = prefix + encodeURIComponent(rawUrl);
+      const supportsRef = /localhost|127\.0\.0\.1|\.workers\.dev|\/proxy\?url=/i.test(prefix);
+      if (referer && supportsRef) {
+        wrapped += '&ref=' + encodeURIComponent(referer);
+      }
+      return wrapped;
+    }
+
+    function getHealthUrl(prefixRaw) {
+      try {
+        const u = new URL(normalizePrefix(prefixRaw));
+        return u.origin + '/health';
+      } catch {
+        return null;
+      }
+    }
+
+    function hostLabel(u) {
+      try { return new URL(u).hostname; } catch { return u; }
+    }
+
+    function buildQueue(ch) {
+      const list = [];
+      const add = (u) => {
+        const clean = (u || '').trim();
+        if (clean && !list.includes(clean)) list.push(clean);
+      };
+      add(settings.custom[ch.id]);
+      ch.streams.forEach(add);
+      (settings.synced[ch.id] || []).forEach(add);
+      return list;
+    }
+
+    function tryStream(session) {
+      if (session !== activeSession) return;
+      destroyHls();
+      fallback.classList.remove('show');
+
+      if (attemptIndex >= activeQueue.length) {
+        const detail = lastError ? ` (${lastError})` : '';
+        statusChip.textContent = `${currentChannel.name} • נכשלו ${activeQueue.length} שרתים${detail}`;
+        showFallback(
+          `לא ניתן לטעון את ${currentChannel.name}`,
+          (settings.proxyEnabled
+            ? 'כל שרתי הגיבוי נכשלו גם דרך הפרוקסי/Relay. בדוק חיבור ב-⚙, הורד .m3u ל-VLC או פתח נגן רשמי.'
+            : 'הדפדפן חסם את השידור עקב CORS / Referer / 403 או ששרת השידור לא הגיב. הגדר Cloudflare Worker (HTTPS), הפעל node proxy.js מקומית, או הורד .m3u ל-VLC.') +
+            (lastError ? ` [${lastError}]` : '')
+        );
+        return;
+      }
+
+      const rawUrl = activeQueue[attemptIndex];
+      const finalUrl = wrapUrl(rawUrl, currentChannel.referer);
+      mediaRecovered = false;
+
+      const label = `${hostLabel(rawUrl)} (${attemptIndex + 1}/${activeQueue.length})${settings.proxyEnabled ? ' [Relay]' : ''}`;
+      statusChip.textContent = `${currentChannel.name} • ${label}`;
+      showSpinner(`מתחבר אל ${hostLabel(rawUrl)}…`);
+
+      if (window.Hls && Hls.isSupported()) {
+        hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          manifestLoadingMaxRetry: 1,
+          levelLoadingMaxRetry: 1,
+          fragLoadingMaxRetry: 2,
+          manifestLoadingTimeOut: 10000,
+          fragLoadingTimeOut: 15000,
+          xhrSetup(xhr) { xhr.withCredentials = false; }
+        });
+
+        hls.loadSource(finalUrl);
+        hls.attachMedia(video);
+
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (session !== activeSession) return;
+          hideSpinner();
+          video.play().catch(() => {
+            video.muted = true;
+            updateMuteLabel();
+            video.play().catch(() => {});
+          });
+          resetIdle();
+        });
+
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (session !== activeSession || !data || !data.fatal) return;
+          const code = data.response && data.response.code;
+          lastError = code ? `HTTP ${code} (${data.details})` : (data.details || data.type || 'networkError');
+
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) {
+            mediaRecovered = true;
+            showSpinner('משחזר ניגון…');
+            try { hls.recoverMediaError(); return; } catch {}
+          }
+
+          attemptIndex += 1;
+          tryStream(session);
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = finalUrl;
+        video.onerror = () => {
+          if (session !== activeSession) return;
+          lastError = 'Native video error';
+          attemptIndex += 1;
+          tryStream(session);
+        };
+        video.onloadedmetadata = () => {
+          if (session !== activeSession) return;
+          hideSpinner();
+          video.play().catch(() => {});
+          resetIdle();
+        };
+      } else {
+        showFallback('hls.js לא נתמך', 'נסה דפדפן מודרני או הורד קובץ .m3u ל-VLC.');
+      }
+    }
+
+    function selectChannel(id) {
+      activeSession += 1;
+      currentChannel = CHANNELS.find(c => c.id === id) || CHANNELS[0];
+      settings.lastChannel = currentChannel.id;
+      saveSettings();
+      renderBar();
+      customLabel.textContent = `קישור .m3u8 מותאם אישית (${currentChannel.name})`;
+      customInput.value = settings.custom[currentChannel.id] || '';
+      activeQueue = buildQueue(currentChannel);
+      attemptIndex = 0;
+      lastError = '';
+      tryStream(activeSession);
+    }
+
+    function parseM3u(text) {
+      const entries = [];
+      const lines = text.split(/\r?\n/);
+      let meta = '';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (line.startsWith('#EXTINF')) {
+          meta = line;
+        } else if (/^https:\/\//i.test(line) && /\.m3u8|manifest/i.test(line)) {
+          entries.push({ meta, url: line });
+          meta = '';
+        }
+      }
+      return entries;
+    }
+
+    async function syncLivePlaylists(manual = false) {
+      if (manual) syncStatus.textContent = 'מסנכרן מקורות חיים מ-GitHub…';
+      syncQuickBtn.textContent = '↻ מסנכרן…';
+      let added = 0;
+      const discovered = {};
+      CHANNELS.forEach(c => (discovered[c.id] = []));
+
+      await Promise.all(REMOTE_PLAYLISTS.map(async (url) => {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) return;
+          const entries = parseM3u(await res.text());
+          for (const e of entries) {
+            for (const ch of CHANNELS) {
+              if (ch.match.test(e.meta) && !ch.exclude.test(e.meta)) {
+                if (!ch.streams.includes(e.url) && !discovered[ch.id].includes(e.url)) {
+                  discovered[ch.id].push(e.url);
+                }
+              }
+            }
+          }
+        } catch {}
+      }));
+
+      CHANNELS.forEach(ch => {
+        if (discovered[ch.id].length) {
+          settings.synced[ch.id] = discovered[ch.id];
+          added += discovered[ch.id].length;
+        }
+      });
+      settings.syncedAt = Date.now();
+      saveSettings();
+
+      syncQuickBtn.textContent = '↻ רענן מקורות';
+      const msg = added
+        ? `סונכרנו ${added} כתובות גיבוי עדכניות מ-GitHub`
+        : 'המקורות העיקריים כבר מעודכנים';
+      syncStatus.textContent = msg;
+
+      if (manual) {
+        activeQueue = buildQueue(currentChannel);
+        if (fallback.classList.contains('show')) {
+          attemptIndex = 0;
+          lastError = '';
+          tryStream(++activeSession);
+        }
+      }
+    }
+
+    async function checkHealth(silent = false) {
+      const hUrl = getHealthUrl(proxyInput.value || settings.proxyPrefix);
+      if (!hUrl) {
+        if (!silent) healthStatus.innerHTML = '<span class="badge-err">כתובת Relay לא תקינה</span>';
+        return false;
+      }
+      if (!silent) healthStatus.textContent = `בודק ${hUrl}…`;
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3000);
+        const res = await fetch(hUrl, { signal: ctrl.signal, cache: 'no-store' });
+        clearTimeout(t);
+        if (res.ok) {
+          if (!silent) healthStatus.innerHTML = `<span class="badge-ok">✓ מחובר אל ${hUrl}</span>`;
+          return true;
+        }
+      } catch {}
+      if (!silent) healthStatus.innerHTML = `<span class="badge-err">✕ אין תגובה מ-${hUrl}</span>`;
+      return false;
+    }
+
+    async function autoDetectLocalProxy() {
+      if (settings.proxyEnabled || location.protocol === 'https:') return;
+      if (await checkHealth(true)) {
+        settings.proxyEnabled = true;
+        proxyToggle.checked = true;
+        settings.proxyPrefix = DEFAULT_PROXY;
+        proxyInput.value = DEFAULT_PROXY;
+        saveSettings();
+        renderBar();
+        healthStatus.innerHTML = '<span class="badge-ok">✓ זוהה node proxy.js מקומי והופעל אוטומטית</span>';
+        activeSession += 1;
+        attemptIndex = 0;
+        lastError = '';
+        tryStream(activeSession);
+      }
+    }
+
+    function downloadText(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+
+    function downloadM3u() {
+      const lines = ['#EXTM3U'];
+      CHANNELS.forEach(ch => {
+        const queue = buildQueue(ch);
+        queue.forEach((url, i) => {
+          const suffix = i === 0 ? '' : ` (גיבוי ${i})`;
+          lines.push(`#EXTINF:-1 tvg-name="${ch.name}${suffix}",${ch.name}${suffix}`);
+          if (ch.referer) lines.push(`#EXTVLCOPT:http-referrer=${ch.referer}`);
+          lines.push(url);
+        });
+      });
+      downloadText('israel_news_live.m3u', lines.join('\n') + '\n', 'audio/x-mpegurl');
+    }
+
+    function openOfficialPopout() {
+      const w = 1080, h = 640;
+      const left = Math.max(0, (screen.width - w) / 2);
+      const top = Math.max(0, (screen.height - h) / 2);
+      window.open(
+        currentChannel.official,
+        'il_news_official',
+        `width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no`
+      );
+    }
+
+    muteBtn.onclick = () => { video.muted = !video.muted; updateMuteLabel(); };
+    video.addEventListener('volumechange', updateMuteLabel);
+    popoutBtn.onclick = openOfficialPopout;
+    document.getElementById('fbPopout').onclick = openOfficialPopout;
+    document.getElementById('fbM3u').onclick = downloadM3u;
+    document.getElementById('m3uBtn').onclick = downloadM3u;
+    document.getElementById('fbRetry').onclick = () => {
+      activeSession += 1;
+      attemptIndex = 0;
+      lastError = '';
+      tryStream(activeSession);
+    };
+    document.getElementById('fbProxy').onclick = () => {
+      fallback.classList.remove('show');
+      drawer.classList.add('show');
+    };
+    fsBtn.onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    };
+    settingsBtn.onclick = () => { drawer.classList.toggle('show'); resetIdle(); };
+    closeDrawer.onclick = () => { drawer.classList.remove('show'); resetIdle(); };
+    healthBtn.onclick = () => checkHealth(false);
+    syncBtn.onclick = () => syncLivePlaylists(true);
+    syncQuickBtn.onclick = () => syncLivePlaylists(true);
+
+    proxyToggle.onchange = () => {
+      settings.proxyEnabled = proxyToggle.checked;
+      settings.proxyPrefix = (proxyInput.value || DEFAULT_PROXY).trim();
+      saveSettings();
+      renderBar();
+      activeSession += 1;
+      attemptIndex = 0;
+      lastError = '';
+      tryStream(activeSession);
+    };
+
+    proxyInput.onchange = () => {
+      settings.proxyPrefix = (proxyInput.value || DEFAULT_PROXY).trim();
+      saveSettings();
+      if (settings.proxyEnabled) {
+        activeSession += 1;
+        attemptIndex = 0;
+        lastError = '';
+        tryStream(activeSession);
+      }
+    };
+
+    saveCustom.onclick = () => {
+      const val = customInput.value.trim();
+      if (val) settings.custom[currentChannel.id] = val;
+      else delete settings.custom[currentChannel.id];
+      saveSettings();
+      activeQueue = buildQueue(currentChannel);
+      activeSession += 1;
+      attemptIndex = 0;
+      lastError = '';
+      tryStream(activeSession);
+    };
+
+    clearCustom.onclick = () => {
+      delete settings.custom[currentChannel.id];
+      customInput.value = '';
+      saveSettings();
+      activeQueue = buildQueue(currentChannel);
+      activeSession += 1;
+      attemptIndex = 0;
+      lastError = '';
+      tryStream(activeSession);
+    };
+
+    copyRelay.onclick = () => {
+      relayCode.select();
+      try {
+        navigator.clipboard?.writeText(relayCode.value).catch(() => document.execCommand('copy'));
+      } catch {
+        document.execCommand('copy');
+      }
+      copyRelay.textContent = 'הועתק ✓';
+      setTimeout(() => (copyRelay.textContent = 'העתק קוד'), 1500);
+    };
+
+    dlRelay.onclick = () => {
+      if (activeRelayTab === 'worker') downloadText('worker.js', workerSrc, 'application/javascript');
+      else downloadText('proxy.js', nodeSrc, 'application/javascript');
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      const num = parseInt(e.key, 10);
+      if (num >= 1 && num <= CHANNELS.length) selectChannel(CHANNELS[num - 1].id);
+      const k = e.key.toLowerCase();
+      if (k === 'm') { video.muted = !video.muted; updateMuteLabel(); }
+      if (k === 'f') fsBtn.click();
+      if (k === 'r') document.getElementById('fbRetry').click();
+      if (k === 'p') openOfficialPopout();
+      if (e.key === 'Escape') { drawer.classList.remove('show'); resetIdle(); }
+    });
+
+    updateMuteLabel();
+    selectChannel(currentChannel.id);
+    autoDetectLocalProxy();
+    if (Date.now() - settings.syncedAt > 6 * 3600 * 1000) {
+      syncLivePlaylists(false);
+    }
+  </script>
+</body>
+</html>
